@@ -11165,7 +11165,7 @@ fn parse_deeply_nested_subquery_expr_hits_recursion_limits() {
 #[test]
 fn parse_long_set_operation_chain_hits_limit() {
     // The documented limit, see `MAX_SET_OPERATIONS`
-    const LIMIT: usize = 128;
+    const LIMIT: usize = 400;
 
     fn parse(sql: &str) -> Result<Vec<Statement>, ParserError> {
         Parser::parse_sql(&GenericDialect {}, sql)
@@ -11225,6 +11225,37 @@ fn parse_long_set_operation_chain_hits_limit() {
     // tried as a derived table, then parsed again as a nested join
     let sql = format!("SELECT * FROM (({full}) AS a CROSS JOIN b)");
     assert!(parse(&sql).is_ok());
+}
+
+#[test]
+fn parse_366_branch_union_all() {
+    // The query from https://github.com/GreptimeTeam/greptimedb/issues/9356,
+    // as a plain chain and as the balanced form suggested there. Both have 365
+    // set operations and must stay under `MAX_SET_OPERATIONS`.
+    fn balanced(branches: &[String]) -> String {
+        if let [branch] = branches {
+            return branch.clone();
+        }
+        let (left, right) = branches.split_at(branches.len() / 2);
+        format!("({}) UNION ALL ({})", balanced(left), balanced(right))
+    }
+
+    let branches: Vec<String> = (0..366)
+        .map(|i| {
+            format!(
+                "SELECT event_time, series_key, reading FROM union_test_{i:03} \
+                 WHERE event_time >= '2020-01-01 00:00:00' \
+                 AND event_time < '2021-01-01 00:00:00' \
+                 AND series_key = 'example-series'"
+            )
+        })
+        .collect();
+
+    let chain = branches.join(" UNION ALL ");
+    for sql in [format!("EXPLAIN {chain}"), chain, balanced(&branches)] {
+        let statements = Parser::parse_sql(&GenericDialect {}, &sql).unwrap();
+        assert_eq!(statements.len(), 1);
+    }
 }
 
 #[test]

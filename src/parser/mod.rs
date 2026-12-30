@@ -262,7 +262,7 @@ const DEFAULT_REMAINING_DEPTH: usize = 50;
 /// displaying, visiting or dropping that AST recurses, and overflows the stack
 /// if the chain is long enough.
 #[cfg(feature = "std")]
-const MAX_SET_OPERATIONS: usize = 128;
+const MAX_SET_OPERATIONS: usize = 400;
 
 // A constant EOF token that can be referenced.
 const EOF_TOKEN: TokenWithSpan = TokenWithSpan {
